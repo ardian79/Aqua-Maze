@@ -78,6 +78,15 @@ class Game:
         }
         self.pause_btn = pygame.Rect(SCREEN_WIDTH - 52, 12, 36, 36)
         self.back_btn = pygame.Rect((SCREEN_WIDTH - 220) // 2, 576, 220, 56)
+        end_btns = (
+            ("Main Lagi", pygame.Rect(SCREEN_WIDTH // 2 - 224, 478, 210, 54)),
+            ("Menu", pygame.Rect(SCREEN_WIDTH // 2 + 14, 478, 210, 54)),
+        )
+        self.overlay_btns = {
+            "LEVEL_CLEAR": (("Lanjut", pygame.Rect((SCREEN_WIDTH - 240) // 2, 478, 240, 54)),),
+            "GAME_OVER": end_btns,
+            "WIN": end_btns,
+        }
         self.level = 1
         self.score = 0
         self.current_fact = random.choice(EDU_FACTS)
@@ -153,6 +162,16 @@ class Game:
                     for i, rect in enumerate(self.menu_rects[self.state]):
                         if rect.collidepoint(event.pos):
                             self._select_option(self.state, i)
+                elif self.state in self.overlay_btns:
+                    for label, rect in self.overlay_btns[self.state]:
+                        if rect.collidepoint(event.pos):
+                            if label == "Menu":
+                                self.state = "MENU"
+                            elif label == "Lanjut":
+                                self.load_level(self.level + 1)
+                                self.state = "PLAYING"
+                            else:
+                                self.start_new_game()
             if event.type != pygame.KEYDOWN:
                 continue
 
@@ -346,10 +365,10 @@ class Game:
         for i, (label, rect) in enumerate(zip(PAUSE_OPTIONS, self.menu_rects["PAUSED"])):
             self._draw_button(label, rect, i == self.menu_idx["PAUSED"])
 
-    def draw_overlay(self, heading, heading_color, subtext, action_text):
+    def draw_overlay(self, heading, heading_color, subtext):
         self.screen.blit(self.dim_overlay, (0, 0))
 
-        box = pygame.Rect(145, 165, SCREEN_WIDTH - 290, 385)
+        box = pygame.Rect(145, 165, SCREEN_WIDTH - 290, 395)
         pygame.draw.rect(self.screen, (15, 40, 70), box, border_radius=16)
         pygame.draw.rect(self.screen, heading_color, box, 3, border_radius=16)
 
@@ -363,7 +382,9 @@ class Game:
         text_area = pygame.Rect(fact_box.left + 18, fact_box.top + 48, fact_box.width - 36, fact_box.height - 56)
         draw_wrapped_text(self.screen, self.current_fact, self.font_small, WHITE, text_area)
 
-        self._blit_text(action_text, self.font_med, YELLOW, centerx=box.centerx, bottom=box.bottom - 24)
+        mouse = pygame.mouse.get_pos()
+        for label, rect in self.overlay_btns[self.state]:
+            self._draw_button(label, rect, rect.collidepoint(mouse))
 
     def draw(self):
         if self.state == "MENU":
@@ -379,17 +400,14 @@ class Game:
                     "LEVEL_CLEAR": (
                         f"LEVEL {self.level} SELESAI!", GREEN,
                         f"Skor: {self.score}  |  Bersiap menuju zona yang lebih dalam...",
-                        "Tekan ENTER untuk Lanjut ke Level Berikutnya",
                     ),
                     "GAME_OVER": (
                         "GAME OVER", RED,
                         f"Skor Akhir: {self.score}  |  Berhenti di Level {self.level}",
-                        "Tekan ENTER untuk Main Lagi | ESC ke Menu",
                     ),
                     "WIN": (
                         "SELAMAT! MENANG!", YELLOW,
                         f"Semua Zona Laut Terselesaikan! Skor Akhir: {self.score}",
-                        "Tekan ENTER untuk Main Lagi | ESC ke Menu",
                     ),
                 }
                 if self.state in overlays:

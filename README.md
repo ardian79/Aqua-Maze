@@ -8,7 +8,7 @@
 
 | Menu Utama | Gameplay |
 | :---: | :---: |
-| ![Tampilan Menu Aqua Maze](assets/tampilan-menu.png) | ![Tampilan Gameplay Aqua Maze](assets/tampilan-game.png) |
+| <img src="assets/tampilan-menu.png" alt="Tampilan Menu Aqua Maze" width="400" /> | <img src="assets/tampilan-game.png" alt="Tampilan Gameplay Aqua Maze" width="400" /> |
 
 ---
 

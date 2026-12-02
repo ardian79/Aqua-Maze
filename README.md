@@ -110,9 +110,9 @@ pip install pygame pycairo
 
 | Tombol | Fungsi |
 | :--- | :--- |
-| `Panah` / `W A S D` | Menggerakkan ikan atau navigasi menu dan pause |
-| `Mouse Klik Kiri` | Memilih tombol pada Menu Utama, Cara Main (`Kembali`), tombol `Pause` di HUD, dan menu Pause |
-| `Enter` / `Spasi` | Konfirmasi pilihan menu/pause, lanjut level, atau main lagi |
+| `W A S D` | Menggerakkan ikan atau navigasi menu dan pause |
+| `Mouse` | Memilih tombol pada Menu Utama, Cara Main (`Kembali`), tombol `Pause` di HUD, dan menu Pause |
+| `Enter` | Konfirmasi pilihan menu/pause, lanjut level, atau main lagi |
 | `Esc` | Jeda (*Pause*) / lanjutkan permainan, kembali ke Menu Utama (dari Cara Main / Game Over / Menang), atau keluar saat di Menu Utama |
 | `R` | Main lagi saat layar *Game Over* atau *Menang* |
 

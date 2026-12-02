@@ -1,0 +1,409 @@
+import sys
+import math
+import random
+import pygame
+from settings import (
+    SCREEN_WIDTH, SCREEN_HEIGHT, HUD_HEIGHT, TILE_SIZE, FPS, TITLE,
+    WHITE, BLACK, CYAN, YELLOW, RED, GREEN, ZONES, EDU_FACTS,
+)
+from maze import Maze
+from graphic import AssetManager
+from entities import Player, Jellyfish, DIRS
+
+AI_CONFIGS = (("red", 0.3), ("purple", 2.0), ("orange", 3.8))
+CONFIRM_KEYS = (pygame.K_RETURN, pygame.K_SPACE)
+MENU_OPTIONS = ("Mulai", "Cara Main", "Keluar")
+PAUSE_OPTIONS = ("Lanjutkan", "Menu", "Keluar")
+KEY_DIRS = {
+    pygame.K_RIGHT: DIRS["right"], pygame.K_d: DIRS["right"],
+    pygame.K_LEFT: DIRS["left"], pygame.K_a: DIRS["left"],
+    pygame.K_UP: DIRS["up"], pygame.K_w: DIRS["up"],
+    pygame.K_DOWN: DIRS["down"], pygame.K_s: DIRS["down"],
+}
+LEGEND_ITEMS = (
+    ("fish", "Ikan Karang (Pemain)", "Gunakan Panah atau WASD untuk bergerak di labirin."),
+    ("plankton", "Plankton (+10 Poin)", "Makanan alami ikan yang harus dihabiskan untuk naik level."),
+    ("microplastic", "Mikroplastik (-15 Poin)", "Sampah plastik berbahaya yang bikin ikan melambat 3 detik."),
+    ("bubble", "Gelembung Filter (Power-Up)", "Aktifkan Bubble Guard untuk menyapu plastik dan usir ubur-ubur."),
+    ("jelly", "Ubur-ubur Beracun (Musuh)", "Hindari sengatannya (Merah: Kejar, Ungu: Acak, Oranye: Jaga)."),
+)
+
+
+def draw_wrapped_text(surface, text, font, color, rect, line_spacing=6):
+    lines, line = [], ""
+    for word in text.split(" "):
+        test = f"{line} {word}".strip()
+        if font.size(test)[0] <= rect.width:
+            line = test
+        else:
+            lines.append(line)
+            line = word
+    if line:
+        lines.append(line)
+
+    y = rect.top
+    for ln in lines:
+        rendered = font.render(ln, True, color)
+        surface.blit(rendered, rendered.get_rect(centerx=rect.centerx, top=y))
+        y += font.get_height() + line_spacing
+
+
+class Game:
+    def __init__(self):
+        pygame.init()
+        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+        pygame.display.set_caption(TITLE)
+        self.clock = pygame.time.Clock()
+
+        self.font_title = pygame.font.SysFont("segoeui", 46, bold=True)
+        self.font_large = pygame.font.SysFont("segoeui", 30, bold=True)
+        self.font_med = pygame.font.SysFont("segoeui", 20, bold=True)
+        self.font_small = pygame.font.SysFont("segoeui", 17)
+
+        self.assets = AssetManager()
+        self.dim_overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+        self.dim_overlay.fill((5, 10, 20, 190))
+        self.dark_overlays = {}
+        for lvl, z in ZONES.items():
+            if not z["spotlight"] and z["darkness"] > 0:
+                surf = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT - HUD_HEIGHT), pygame.SRCALPHA)
+                surf.fill((4, 12, 30, z["darkness"]))
+                self.dark_overlays[lvl] = surf
+
+        self.state = "MENU"
+        self.menu_idx = {"MENU": 0, "PAUSED": 0}
+        self.menu_rects = {
+            "MENU": [pygame.Rect((SCREEN_WIDTH - 282) // 2, 278 + i * 78, 282, 67) for i in range(len(MENU_OPTIONS))],
+            "PAUSED": [pygame.Rect((SCREEN_WIDTH - 260) // 2, 290 + i * 74, 260, 58) for i in range(len(PAUSE_OPTIONS))],
+        }
+        self.pause_btn = pygame.Rect(SCREEN_WIDTH - 52, 12, 36, 36)
+        self.back_btn = pygame.Rect((SCREEN_WIDTH - 220) // 2, 576, 220, 56)
+        self.level = 1
+        self.score = 0
+        self.current_fact = random.choice(EDU_FACTS)
+        self.tick = 0
+        self.maze = self.maze_surface = self.player = None
+        self.enemies = []
+
+    def _blit_text(self, text, font, color, shadow=0, **pos):
+        surf = font.render(text, True, color)
+        rect = surf.get_rect(**pos)
+        if shadow:
+            self.screen.blit(font.render(text, True, (8, 35, 65)), rect.move(shadow, shadow))
+        self.screen.blit(surf, rect)
+
+    def _quit(self):
+        pygame.quit()
+        sys.exit()
+
+    def start_new_game(self):
+        self.score = 0
+        self.load_level(1, reset_lives=True)
+        self.state = "PLAYING"
+
+    def load_level(self, level, reset_lives=False):
+        self.level = level
+        self.maze = Maze(level)
+        self.maze_surface = self.assets.build_maze_surface(self.maze, level)
+
+        if self.player is None or reset_lives:
+            self.player = Player(self.maze)
+        else:
+            self.player.maze = self.maze
+            self.player.reset_position()
+            self.player.reset_status()
+
+        speed = ZONES[level]["enemy_speed"]
+        self.enemies = []
+        for i, spawn in enumerate(self.maze.enemy_spawns):
+            ai_type, delay = AI_CONFIGS[i % len(AI_CONFIGS)]
+            self.enemies.append(Jellyfish(self.maze, spawn, ai_type, speed, delay))
+
+    def _select_option(self, state, idx):
+        if state == "MENU":
+            if idx == 0:
+                self.start_new_game()
+            elif idx == 1:
+                self.state = "HOW_TO_PLAY"
+            else:
+                self._quit()
+        elif idx == 0:
+            self.state = "PLAYING"
+        elif idx == 1:
+            self.state = "MENU"
+        else:
+            self._quit()
+
+    def handle_events(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                self._quit()
+
+            if event.type == pygame.MOUSEMOTION and self.state in self.menu_rects:
+                for i, rect in enumerate(self.menu_rects[self.state]):
+                    if rect.collidepoint(event.pos):
+                        self.menu_idx[self.state] = i
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.state in ("PLAYING", "PAUSED") and self.pause_btn.collidepoint(event.pos):
+                    self.menu_idx["PAUSED"] = 0
+                    self.state = "PAUSED" if self.state == "PLAYING" else "PLAYING"
+                elif self.state == "HOW_TO_PLAY" and self.back_btn.collidepoint(event.pos):
+                    self.state = "MENU"
+                elif self.state in self.menu_rects:
+                    for i, rect in enumerate(self.menu_rects[self.state]):
+                        if rect.collidepoint(event.pos):
+                            self._select_option(self.state, i)
+            if event.type != pygame.KEYDOWN:
+                continue
+
+            if event.key == pygame.K_ESCAPE:
+                if self.state == "PLAYING":
+                    self.menu_idx["PAUSED"] = 0
+                    self.state = "PAUSED"
+                elif self.state == "PAUSED":
+                    self.state = "PLAYING"
+                elif self.state in ("HOW_TO_PLAY", "GAME_OVER", "WIN"):
+                    self.state = "MENU"
+                else:
+                    self._quit()
+                continue
+
+            if self.state in self.menu_rects:
+                count = len(self.menu_rects[self.state])
+                if event.key in (pygame.K_UP, pygame.K_w):
+                    self.menu_idx[self.state] = (self.menu_idx[self.state] - 1) % count
+                elif event.key in (pygame.K_DOWN, pygame.K_s):
+                    self.menu_idx[self.state] = (self.menu_idx[self.state] + 1) % count
+                elif event.key in CONFIRM_KEYS:
+                    self._select_option(self.state, self.menu_idx[self.state])
+            elif self.state == "PLAYING" and event.key in KEY_DIRS:
+                self.player.set_direction(KEY_DIRS[event.key])
+            elif self.state == "LEVEL_CLEAR" and event.key in CONFIRM_KEYS:
+                self.load_level(self.level + 1)
+                self.state = "PLAYING"
+            elif self.state in ("GAME_OVER", "WIN") and event.key in (*CONFIRM_KEYS, pygame.K_r):
+                self.start_new_game()
+
+    def update(self):
+        self.tick += 1
+        if self.state != "PLAYING":
+            return
+
+        self.player.update()
+        item = self.maze.eat_tile(*self.maze.pixel_to_grid(self.player.x, self.player.y))
+        if item == "plankton":
+            self.score += 10
+        elif item == "microplastic":
+            if self.player.shield_timer > 0:
+                self.score += 15
+            else:
+                self.score = max(0, self.score - 15)
+                self.player.apply_slow(seconds=3)
+        elif item == "bubble":
+            self.score += 50
+            self.player.activate_shield(seconds=6)
+
+        for enemy in self.enemies:
+            enemy.update(self.player)
+            if math.hypot(self.player.x - enemy.x, self.player.y - enemy.y) >= TILE_SIZE * 0.72:
+                continue
+            if self.player.shield_timer > 0:
+                enemy.reset(extra_delay=2.5)
+                self.score += 100
+            elif self.player.invuln_timer == 0:
+                self.player.lives -= 1
+                if self.player.lives <= 0:
+                    self.current_fact = random.choice(EDU_FACTS)
+                    self.state = "GAME_OVER"
+                    return
+                self.player.reset_position()
+                self.player.invuln_timer = int(1.8 * FPS)
+                for e in self.enemies:
+                    e.reset()
+                return
+
+        if self.maze.plankton_remaining <= 0:
+            self.current_fact = random.choice(EDU_FACTS)
+            self.state = "WIN" if self.level >= len(ZONES) else "LEVEL_CLEAR"
+
+    def draw_hud(self):
+        pygame.draw.rect(self.screen, BLACK, (0, 0, SCREEN_WIDTH, HUD_HEIGHT))
+        pygame.draw.line(self.screen, (40, 120, 160), (0, HUD_HEIGHT - 1), (SCREEN_WIDTH, HUD_HEIGHT - 1), 2)
+
+        self._blit_text(f"SKOR: {self.score}", self.font_med, YELLOW, topleft=(16, 8))
+        for i in range(self.player.lives):
+            self.screen.blit(self.assets.life_icon, (16 + i * 28, 33))
+
+        self._blit_text(ZONES[self.level]["name"], self.font_med, CYAN, centerx=SCREEN_WIDTH // 2, top=6)
+        self._blit_text(
+            f"Sisa Plankton: {self.maze.plankton_remaining}",
+            self.font_small, GREEN, centerx=SCREEN_WIDTH // 2, top=34,
+        )
+
+        if self.player.shield_timer > 0:
+            self._blit_text(
+                f"BUBBLE GUARD {self.player.shield_timer / FPS:.1f}s",
+                self.font_med, CYAN, right=self.pause_btn.left - 14, centery=HUD_HEIGHT // 2,
+            )
+        elif self.player.slow_timer > 0:
+            self._blit_text(
+                f"PLASTIK! {self.player.slow_timer / FPS:.1f}s",
+                self.font_med, RED, right=self.pause_btn.left - 14, centery=HUD_HEIGHT // 2,
+            )
+
+        hover = self.state == "PLAYING" and self.pause_btn.collidepoint(pygame.mouse.get_pos())
+        fill = (28, 64, 98) if hover else (18, 36, 58)
+        border = YELLOW if hover else (55, 145, 190)
+        icon_color = YELLOW if hover else WHITE
+        pygame.draw.rect(self.screen, fill, self.pause_btn, border_radius=10)
+        pygame.draw.rect(self.screen, border, self.pause_btn, 2, border_radius=10)
+        cx, cy = self.pause_btn.center
+        pygame.draw.rect(self.screen, icon_color, (cx - 6, cy - 8, 4, 16), border_radius=2)
+        pygame.draw.rect(self.screen, icon_color, (cx + 2, cy - 8, 4, 16), border_radius=2)
+
+    def draw_gameplay(self):
+        zone = ZONES[self.level]
+        bg_img = self.assets.backgrounds.get(self.level)
+        if bg_img is not None:
+            self.screen.blit(bg_img, (0, HUD_HEIGHT))
+        else:
+            pygame.draw.rect(self.screen, zone["bg_color"], (0, HUD_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - HUD_HEIGHT))
+
+        self.screen.blit(self.maze_surface, (0, 0))
+
+        bob = math.sin(self.tick * 0.1) * 2
+        items = {
+            ".": (self.assets.plankton, 0),
+            "x": (self.assets.microplastic, bob * 0.5),
+            "o": (self.assets.bubble, bob),
+        }
+        for r, row in enumerate(self.maze.grid):
+            for c, cell in enumerate(row):
+                if cell in items:
+                    img, offset = items[cell]
+                    px, py = self.maze.grid_to_pixel(c, r)
+                    self.screen.blit(img, img.get_rect(center=(px, int(py + offset))))
+
+        scared = self.player.shield_timer > 0
+        for enemy in self.enemies:
+            enemy.draw(self.screen, self.assets, scared=scared)
+        self.player.draw(self.screen, self.assets)
+
+        if zone["spotlight"]:
+            sp = self.assets.spotlight
+            self.screen.blit(sp, (int(self.player.x - sp.get_width() // 2), int(self.player.y - sp.get_height() // 2)))
+        elif self.level in self.dark_overlays:
+            self.screen.blit(self.dark_overlays[self.level], (0, HUD_HEIGHT))
+
+        self.draw_hud()
+
+    def _draw_button(self, label, rect, active):
+        fill = (18, 102, 162) if active else (12, 82, 134)
+        border = (255, 210, 40) if active else (30, 195, 235)
+        pygame.draw.rect(self.screen, fill, rect, border_radius=18)
+        pygame.draw.rect(self.screen, border, rect, 4 if active else 3, border_radius=18)
+        self._blit_text(label, self.font_large, (255, 215, 50) if active else WHITE, shadow=2, center=rect.center)
+
+    def draw_menu(self):
+        if self.assets.menu_background is not None:
+            self.screen.blit(self.assets.menu_background, (0, 0))
+        else:
+            self.screen.fill((10, 32, 58))
+            self._blit_text("Aqua Maze", self.font_title, CYAN, centerx=SCREEN_WIDTH // 2, top=90)
+            self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, WHITE, centerx=SCREEN_WIDTH // 2, top=154)
+
+        for i, (label, rect) in enumerate(zip(MENU_OPTIONS, self.menu_rects["MENU"])):
+            self._draw_button(label, rect, i == self.menu_idx["MENU"])
+
+    def draw_how_to_play(self):
+        if self.assets.sea_background is not None:
+            self.screen.blit(self.assets.sea_background, (0, 0))
+        else:
+            self.screen.fill((10, 32, 58))
+        self._blit_text("CARA MAIN", self.font_title, WHITE, shadow=2, centerx=SCREEN_WIDTH // 2, top=42)
+        self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, WHITE, shadow=1, centerx=SCREEN_WIDTH // 2, top=104)
+
+        panel = pygame.Rect(115, 160, SCREEN_WIDTH - 230, 380)
+        pygame.draw.rect(self.screen, (10, 74, 132), panel, border_radius=18)
+        pygame.draw.rect(self.screen, (50, 205, 245), panel, 3, border_radius=18)
+        self._blit_text("PANDUAN BIOTA DAN RINTANGAN", self.font_med, YELLOW, centerx=panel.centerx, top=panel.top + 18)
+
+        for i, (key, name, desc) in enumerate(LEGEND_ITEMS):
+            y = panel.top + 66 + i * 60
+            self.screen.blit(self.assets.legend_icons[key], (panel.left + 28, y + 4))
+            self._blit_text(name, self.font_med, WHITE, topleft=(panel.left + 78, y))
+            self._blit_text(desc, self.font_small, (205, 232, 250), topleft=(panel.left + 78, y + 25))
+
+        self._draw_button("Kembali", self.back_btn, self.back_btn.collidepoint(pygame.mouse.get_pos()))
+
+    def draw_pause(self):
+        self.screen.blit(self.dim_overlay, (0, 0))
+        box = pygame.Rect(215, 155, SCREEN_WIDTH - 430, 385)
+        pygame.draw.rect(self.screen, (10, 74, 132), box, border_radius=18)
+        pygame.draw.rect(self.screen, (50, 205, 245), box, 3, border_radius=18)
+        self._blit_text("PAUSE", self.font_title, WHITE, centerx=box.centerx, top=box.top + 22)
+        self._blit_text(f"Skor Saat Ini: {self.score}", self.font_med, (205, 232, 250), centerx=box.centerx, top=box.top + 86)
+        for i, (label, rect) in enumerate(zip(PAUSE_OPTIONS, self.menu_rects["PAUSED"])):
+            self._draw_button(label, rect, i == self.menu_idx["PAUSED"])
+
+    def draw_overlay(self, heading, heading_color, subtext, action_text):
+        self.screen.blit(self.dim_overlay, (0, 0))
+
+        box = pygame.Rect(145, 165, SCREEN_WIDTH - 290, 385)
+        pygame.draw.rect(self.screen, (15, 40, 70), box, border_radius=16)
+        pygame.draw.rect(self.screen, heading_color, box, 3, border_radius=16)
+
+        self._blit_text(heading, self.font_title, heading_color, centerx=box.centerx, top=box.top + 24)
+        self._blit_text(subtext, self.font_med, WHITE, centerx=box.centerx, top=box.top + 88)
+
+        fact_box = pygame.Rect(box.left + 32, box.top + 135, box.width - 64, 155)
+        pygame.draw.rect(self.screen, (10, 26, 48), fact_box, border_radius=10)
+        pygame.draw.rect(self.screen, (60, 160, 210), fact_box, 1, border_radius=10)
+        self._blit_text("POJOK EDUKASI LAUT", self.font_med, GREEN, centerx=fact_box.centerx, top=fact_box.top + 12)
+        text_area = pygame.Rect(fact_box.left + 18, fact_box.top + 48, fact_box.width - 36, fact_box.height - 56)
+        draw_wrapped_text(self.screen, self.current_fact, self.font_small, WHITE, text_area)
+
+        self._blit_text(action_text, self.font_med, YELLOW, centerx=box.centerx, bottom=box.bottom - 24)
+
+    def draw(self):
+        if self.state == "MENU":
+            self.draw_menu()
+        elif self.state == "HOW_TO_PLAY":
+            self.draw_how_to_play()
+        else:
+            self.draw_gameplay()
+            if self.state == "PAUSED":
+                self.draw_pause()
+            elif self.state != "PLAYING":
+                overlays = {
+                    "LEVEL_CLEAR": (
+                        f"LEVEL {self.level} SELESAI!", GREEN,
+                        f"Skor: {self.score}  |  Bersiap menuju zona yang lebih dalam...",
+                        "Tekan ENTER untuk Lanjut ke Level Berikutnya",
+                    ),
+                    "GAME_OVER": (
+                        "GAME OVER", RED,
+                        f"Skor Akhir: {self.score}  |  Berhenti di Level {self.level}",
+                        "Tekan ENTER untuk Main Lagi | ESC ke Menu",
+                    ),
+                    "WIN": (
+                        "SELAMAT! MENANG!", YELLOW,
+                        f"Semua Zona Laut Terselesaikan! Skor Akhir: {self.score}",
+                        "Tekan ENTER untuk Main Lagi | ESC ke Menu",
+                    ),
+                }
+                if self.state in overlays:
+                    self.draw_overlay(*overlays[self.state])
+
+        pygame.display.flip()
+
+    def run(self):
+        while True:
+            self.handle_events()
+            self.update()
+            self.draw()
+            self.clock.tick(FPS)
+
+
+if __name__ == "__main__":
+    Game().run()

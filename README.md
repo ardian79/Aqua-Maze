@@ -48,13 +48,13 @@
 | Konsep | Implementasi |
 | :--- | :--- |
 | **Translasi** | `ctx.translate()` untuk memusatkan titik asal kanvas PyCairo, pergerakan karakter antar-grid, animasi mengapung (*sinusoidal*), dan *spotlight* Zona Abisal. |
-| **Skala (*Scaling*)** | `ctx.scale()` membentuk elips badan ikan dari lingkaran; `pygame.transform.smoothscale()` menyesuaikan ukuran sprite dan background. |
+| **Skala** | `ctx.scale()` membentuk elips badan ikan dari lingkaran; `pygame.transform.smoothscale()` menyesuaikan ukuran sprite dan background. |
 | **Rotasi** | `ctx.rotate()` pada aset botol mikroplastik; `pygame.transform.rotate()` untuk arah hadap atas/bawah ikan. |
-| **Refleksi (*Flip*)** | `pygame.transform.flip()` untuk membalik arah hadap ikan ke kiri. |
-| **Primitif 2D & Poligon** | `move_to()`, `line_to()`, `rectangle()`, dan `arc()` untuk membentuk siluet botol plastik, dinding karang, dan mata karakter. |
-| **Kurva Bézier Kubik** | `ctx.curve_to()` untuk lekukan ekor/sirip ikan serta animasi tentakel ubur-ubur 2 *frame*. |
+| **Refleksi** | `pygame.transform.flip()` untuk membalik arah hadap ikan ke kiri. |
+| **Primitif 2D** | `move_to()`, `line_to()`, `rectangle()`, dan `arc()` untuk membentuk siluet botol plastik, dinding karang, dan mata karakter. |
+| **Kurva Bézier** | `ctx.curve_to()` untuk lekukan ekor/sirip ikan serta animasi tentakel ubur-ubur 2 *frame*. |
 | **Region Clipping** | `ctx.clip_preserve()` dipadukan dengan `ctx.save()` dan `ctx.restore()` untuk mengisolasi corak garis pada badan ikan. |
-| **Shading & Gradasi** | `cairo.LinearGradient` dan `cairo.RadialGradient` untuk efek pencahayaan, kilau gelembung, aura *Bubble Guard*, dan *spotlight*. |
+| **Shading Gradasi** | `cairo.LinearGradient` dan `cairo.RadialGradient` untuk efek pencahayaan, kilau gelembung, aura *Bubble Guard*, dan *spotlight*. |
 | **Alpha Blending** | Format `cairo.FORMAT_ARGB32` dan `pygame.SRCALPHA` untuk transparansi ubur-ubur serta *overlay* kegelapan laut dalam. |
 
 ---
@@ -115,3 +115,5 @@ pip install pygame pycairo
 | `Enter` / `Spasi` | Konfirmasi pilihan menu/pause, lanjut level, atau main lagi |
 | `Esc` | Jeda (*Pause*) / lanjutkan permainan, kembali ke Menu Utama (dari Cara Main / Game Over / Menang), atau keluar saat di Menu Utama |
 | `R` | Main lagi saat layar *Game Over* atau *Menang* |
+
+

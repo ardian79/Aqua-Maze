@@ -59,6 +59,7 @@ class Game:
         self.font_large = pygame.font.SysFont("segoeui", 30, bold=True)
         self.font_med = pygame.font.SysFont("segoeui", 20, bold=True)
         self.font_small = pygame.font.SysFont("segoeui", 17)
+        self.title_surf = self._build_title_surface()
 
         self.assets = AssetManager()
         self.dim_overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
@@ -73,7 +74,7 @@ class Game:
         self.state = "MENU"
         self.menu_idx = {"MENU": 0, "PAUSED": 0}
         self.menu_rects = {
-            "MENU": [pygame.Rect((SCREEN_WIDTH - 282) // 2, 278 + i * 78, 282, 67) for i in range(len(MENU_OPTIONS))],
+            "MENU": [pygame.Rect((SCREEN_WIDTH - 280) // 2, 285 + i * 78, 280, 60) for i in range(len(MENU_OPTIONS))],
             "PAUSED": [pygame.Rect((SCREEN_WIDTH - 260) // 2, 290 + i * 74, 260, 58) for i in range(len(PAUSE_OPTIONS))],
         }
         self.pause_btn = pygame.Rect(SCREEN_WIDTH - 52, 12, 36, 36)
@@ -317,13 +318,28 @@ class Game:
         pygame.draw.rect(self.screen, border, rect, 4 if active else 3, border_radius=18)
         self._blit_text(label, self.font_large, (255, 215, 50) if active else WHITE, shadow=2, center=rect.center)
 
+    def _build_title_surface(self):
+        font = pygame.font.SysFont("segoeui", 58, bold=True)
+        parts = (("AQUA ", (70, 225, 255)), ("MAZE", (255, 215, 65)))
+        renders = [font.render(txt, True, col) for txt, col in parts]
+        surf = pygame.Surface((sum(r.get_width() for r in renders) + 12, renders[0].get_height() + 12), pygame.SRCALPHA)
+        x = 6
+        for (txt, _), fg in zip(parts, renders):
+            out = font.render(txt, True, (6, 30, 56))
+            for ox, oy in ((-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, -2), (-2, 2), (2, 2), (0, 5)):
+                surf.blit(out, (x + ox, 4 + oy))
+            surf.blit(fg, (x, 4))
+            x += fg.get_width()
+        return surf
+
     def draw_menu(self):
         if self.assets.menu_background is not None:
             self.screen.blit(self.assets.menu_background, (0, 0))
         else:
             self.screen.fill((10, 32, 58))
-            self._blit_text("Aqua Maze", self.font_title, CYAN, centerx=SCREEN_WIDTH // 2, top=90)
-            self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, WHITE, centerx=SCREEN_WIDTH // 2, top=154)
+
+        self.screen.blit(self.title_surf, self.title_surf.get_rect(centerx=SCREEN_WIDTH // 2, top=115))
+        self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, (215, 240, 252), shadow=2, centerx=SCREEN_WIDTH // 2, top=202)
 
         for i, (label, rect) in enumerate(zip(MENU_OPTIONS, self.menu_rects["MENU"])):
             self._draw_button(label, rect, i == self.menu_idx["MENU"])

@@ -88,7 +88,7 @@ class Game:
             "WIN": end_btns,
         }
         self.level = 1
-        self.score = self.level_start_score = 0
+        self.score = 0
         self.current_fact = random.choice(EDU_FACTS)
         self.tick = 0
         self.maze = self.maze_surface = self.player = None
@@ -105,19 +105,13 @@ class Game:
         pygame.quit()
         sys.exit()
 
-    def start_new_game(self):
+    def start_new_game(self, level=1):
         self.score = 0
-        self.load_level(1)
-        self.state = "PLAYING"
-
-    def retry_level(self):
-        self.score = self.level_start_score
-        self.load_level(self.level)
+        self.load_level(level)
         self.state = "PLAYING"
 
     def load_level(self, level):
         self.level = level
-        self.level_start_score = self.score
         self.maze = Maze(level)
         self.maze_surface = self.assets.build_maze_surface(self.maze, level)
         self.player = Player(self.maze)
@@ -171,7 +165,7 @@ class Game:
                                 self.load_level(self.level + 1)
                                 self.state = "PLAYING"
                             else:
-                                self.retry_level() if self.state == "GAME_OVER" else self.start_new_game()
+                                self.start_new_game(self.level if self.state == "GAME_OVER" else 1)
             if event.type != pygame.KEYDOWN:
                 continue
 
@@ -201,7 +195,7 @@ class Game:
                 self.load_level(self.level + 1)
                 self.state = "PLAYING"
             elif self.state in ("GAME_OVER", "WIN") and event.key in (*CONFIRM_KEYS, pygame.K_r):
-                self.retry_level() if self.state == "GAME_OVER" else self.start_new_game()
+                self.start_new_game(self.level if self.state == "GAME_OVER" else 1)
 
     def update(self):
         self.tick += 1

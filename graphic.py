@@ -64,8 +64,8 @@ class AssetManager:
             return None
 
         self.menu_background = find_bg("background-menu", (SCREEN_WIDTH, SCREEN_HEIGHT))
-        self.sea_background = find_bg("background-laut", (SCREEN_WIDTH, SCREEN_HEIGHT))
-        fallback = find_bg("background-laut")
+        self.sea_background = find_bg("background-gameplay", (SCREEN_WIDTH, SCREEN_HEIGHT))
+        fallback = find_bg("background-gameplay")
         return {lvl: find_bg(f"bg_{lvl}") or fallback for lvl in ZONES}
 
     def build_maze_surface(self, maze, level):

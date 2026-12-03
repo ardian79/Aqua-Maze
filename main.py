@@ -1,3 +1,4 @@
+import os
 import sys
 import math
 import random
@@ -94,6 +95,8 @@ class Game:
         self.tick = 0
         self.maze = self.maze_surface = self.player = None
         self.enemies = []
+        self.has_bgm = self._load_bgm()
+        self._bgm_state = "STOP"
 
     def _blit_text(self, text, font, color, shadow=0, **pos):
         surf = font.render(text, True, color)
@@ -101,6 +104,39 @@ class Game:
         if shadow:
             self.screen.blit(font.render(text, True, (8, 35, 65)), rect.move(shadow, shadow))
         self.screen.blit(surf, rect)
+
+    def _load_bgm(self):
+        base = os.path.dirname(os.path.abspath(__file__))
+        for root, _, files in os.walk(base):
+            for fname in files:
+                stem, ext = os.path.splitext(fname.lower())
+                if stem == "backsound-gameplay" and ext in (".mp3", ".mpeg", ".ogg", ".wav"):
+                    path = os.path.join(root, fname)
+                    try:
+                        if not pygame.mixer.get_init():
+                            pygame.mixer.init()
+                        pygame.mixer.music.load(path, "mp3" if ext == ".mpeg" else "")
+                        pygame.mixer.music.set_volume(0.6)
+                        return True
+                    except pygame.error as err:
+                        print(f"[BGM] Gagal memuat {path}: {err}")
+                        return False
+        print("[BGM] File 'backsound-gameplay' (.mp3/.mpeg/.ogg/.wav) tidak ditemukan.")
+        return False
+
+    def _sync_bgm(self):
+        if not self.has_bgm:
+            return
+        target = "PLAY" if self.state == "PLAYING" else "PAUSE" if self.state == "PAUSED" else "STOP"
+        if target == self._bgm_state:
+            return
+        if target == "PLAY":
+            pygame.mixer.music.unpause() if self._bgm_state == "PAUSE" else pygame.mixer.music.play(-1)
+        elif target == "PAUSE":
+            pygame.mixer.music.pause()
+        else:
+            pygame.mixer.music.stop()
+        self._bgm_state = target
 
     def _quit(self):
         pygame.quit()
@@ -200,6 +236,7 @@ class Game:
 
     def update(self):
         self.tick += 1
+        self._sync_bgm()
         if self.state != "PLAYING":
             return
 

@@ -107,20 +107,14 @@ class Game:
 
     def start_new_game(self):
         self.score = 0
-        self.load_level(1, reset_lives=True)
+        self.load_level(1)
         self.state = "PLAYING"
 
-    def load_level(self, level, reset_lives=False):
+    def load_level(self, level):
         self.level = level
         self.maze = Maze(level)
         self.maze_surface = self.assets.build_maze_surface(self.maze, level)
-
-        if self.player is None or reset_lives:
-            self.player = Player(self.maze)
-        else:
-            self.player.maze = self.maze
-            self.player.reset_position()
-            self.player.reset_status()
+        self.player = Player(self.maze)
 
         speed = ZONES[level]["enemy_speed"]
         self.enemies = []

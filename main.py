@@ -21,6 +21,7 @@ KEY_DIRS = {
     pygame.K_UP: DIRS["up"], pygame.K_w: DIRS["up"],
     pygame.K_DOWN: DIRS["down"], pygame.K_s: DIRS["down"],
 }
+JOY_DPAD = {11: DIRS["up"], 12: DIRS["down"], 13: DIRS["left"], 14: DIRS["right"]}
 LEGEND_ITEMS = (
     ("fish", "Ikan Karang (Pemain)", "Gunakan Panah atau WASD untuk bergerak di labirin."),
     ("plankton", "Plankton (+10 Poin)", "Makanan alami ikan yang harus dihabiskan untuk naik level."),
@@ -97,6 +98,11 @@ class Game:
         self.enemies = []
         self.has_bgm = self._load_bgm()
         self._bgm_state = "STOP"
+        self.joysticks = {}
+        for i in range(pygame.joystick.get_count()):
+            joy = pygame.joystick.Joystick(i)
+            self.joysticks[joy.get_instance_id()] = joy
+        self._stick_dir = (0, 0)
 
     def _blit_text(self, text, font, color, shadow=0, **pos):
         surf = font.render(text, True, color)
@@ -174,19 +180,84 @@ class Game:
         else:
             self._quit()
 
+    def _on_dir(self, vec):
+        if self.state in self.menu_rects and vec[1] != 0:
+            count = len(self.menu_rects[self.state])
+            self.menu_idx[self.state] = (self.menu_idx[self.state] + vec[1]) % count
+        elif self.state == "PLAYING":
+            self.player.set_direction(vec)
+
+    def _on_confirm(self):
+        if self.state in self.menu_rects:
+            self._select_option(self.state, self.menu_idx[self.state])
+        elif self.state == "HOW_TO_PLAY":
+            self.state = "MENU"
+        elif self.state == "LEVEL_CLEAR":
+            self.load_level(self.level + 1)
+            self.state = "PLAYING"
+        elif self.state in ("GAME_OVER", "WIN"):
+            self.start_new_game(self.level if self.state == "GAME_OVER" else 1)
+
+    def _on_back(self, allow_quit=False):
+        if self.state == "PAUSED":
+            self.state = "PLAYING"
+        elif self.state in ("HOW_TO_PLAY", "GAME_OVER", "WIN", "LEVEL_CLEAR"):
+            self.state = "MENU"
+        elif allow_quit and self.state == "MENU":
+            self._quit()
+
+    def _toggle_pause(self):
+        if self.state == "PLAYING":
+            self.menu_idx["PAUSED"] = 0
+            self.state = "PAUSED"
+        elif self.state == "PAUSED":
+            self.state = "PLAYING"
+
     def handle_events(self):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self._quit()
-
-            if event.type == pygame.MOUSEMOTION and self.state in self.menu_rects:
+            elif event.type == pygame.JOYDEVICEADDED:
+                joy = pygame.joystick.Joystick(event.device_index)
+                self.joysticks[joy.get_instance_id()] = joy
+            elif event.type == pygame.JOYDEVICEREMOVED:
+                self.joysticks.pop(event.instance_id, None)
+            elif event.type == pygame.JOYHATMOTION:
+                hx, hy = event.value
+                if hx:
+                    self._on_dir((hx, 0))
+                elif hy:
+                    self._on_dir((0, -hy))
+            elif event.type == pygame.JOYAXISMOTION and event.axis in (0, 1):
+                joy = self.joysticks.get(event.instance_id)
+                if joy and joy.get_numaxes() >= 2:
+                    ax, ay = joy.get_axis(0), joy.get_axis(1)
+                    if max(abs(ax), abs(ay)) < 0.5:
+                        vec = (0, 0)
+                    elif abs(ax) >= abs(ay):
+                        vec = (1 if ax > 0 else -1, 0)
+                    else:
+                        vec = (0, 1 if ay > 0 else -1)
+                    if vec != self._stick_dir:
+                        self._stick_dir = vec
+                        if vec != (0, 0):
+                            self._on_dir(vec)
+            elif event.type == pygame.JOYBUTTONDOWN:
+                if event.button == 0:
+                    self._on_confirm()
+                elif event.button == 1:
+                    self._on_back()
+                elif event.button in (6, 7, 9):
+                    self._toggle_pause()
+                elif event.button in JOY_DPAD:
+                    self._on_dir(JOY_DPAD[event.button])
+            elif event.type == pygame.MOUSEMOTION and self.state in self.menu_rects:
                 for i, rect in enumerate(self.menu_rects[self.state]):
                     if rect.collidepoint(event.pos):
                         self.menu_idx[self.state] = i
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.state in ("PLAYING", "PAUSED") and self.pause_btn.collidepoint(event.pos):
-                    self.menu_idx["PAUSED"] = 0
-                    self.state = "PAUSED" if self.state == "PLAYING" else "PLAYING"
+                    self._toggle_pause()
                 elif self.state == "HOW_TO_PLAY" and self.back_btn.collidepoint(event.pos):
                     self.state = "MENU"
                 elif self.state in self.menu_rects:
@@ -203,36 +274,15 @@ class Game:
                                 self.state = "PLAYING"
                             else:
                                 self.start_new_game(self.level if self.state == "GAME_OVER" else 1)
-            if event.type != pygame.KEYDOWN:
-                continue
-
-            if event.key == pygame.K_ESCAPE:
-                if self.state == "PLAYING":
-                    self.menu_idx["PAUSED"] = 0
-                    self.state = "PAUSED"
-                elif self.state == "PAUSED":
-                    self.state = "PLAYING"
-                elif self.state in ("HOW_TO_PLAY", "GAME_OVER", "WIN"):
-                    self.state = "MENU"
-                else:
-                    self._quit()
-                continue
-
-            if self.state in self.menu_rects:
-                count = len(self.menu_rects[self.state])
-                if event.key in (pygame.K_UP, pygame.K_w):
-                    self.menu_idx[self.state] = (self.menu_idx[self.state] - 1) % count
-                elif event.key in (pygame.K_DOWN, pygame.K_s):
-                    self.menu_idx[self.state] = (self.menu_idx[self.state] + 1) % count
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    self._toggle_pause() if self.state in ("PLAYING", "PAUSED") else self._on_back(allow_quit=True)
+                elif event.key in KEY_DIRS:
+                    self._on_dir(KEY_DIRS[event.key])
                 elif event.key in CONFIRM_KEYS:
-                    self._select_option(self.state, self.menu_idx[self.state])
-            elif self.state == "PLAYING" and event.key in KEY_DIRS:
-                self.player.set_direction(KEY_DIRS[event.key])
-            elif self.state == "LEVEL_CLEAR" and event.key in CONFIRM_KEYS:
-                self.load_level(self.level + 1)
-                self.state = "PLAYING"
-            elif self.state in ("GAME_OVER", "WIN") and event.key in (*CONFIRM_KEYS, pygame.K_r):
-                self.start_new_game(self.level if self.state == "GAME_OVER" else 1)
+                    self._on_confirm()
+                elif self.state in ("GAME_OVER", "WIN") and event.key == pygame.K_r:
+                    self._on_confirm()
 
     def update(self):
         self.tick += 1
@@ -400,7 +450,7 @@ class Game:
             self._blit_text(name, self.font_med, WHITE, topleft=(panel.left + 78, y))
             self._blit_text(desc, self.font_small, (205, 232, 250), topleft=(panel.left + 78, y + 25))
 
-        self._draw_button("Kembali", self.back_btn, self.back_btn.collidepoint(pygame.mouse.get_pos()))
+        self._draw_button("Kembali", self.back_btn, True)
 
     def draw_pause(self):
         self.screen.blit(self.dim_overlay, (0, 0))
@@ -468,7 +518,6 @@ class Game:
             self.update()
             self.draw()
             self.clock.tick(FPS)
-
 
 if __name__ == "__main__":
     Game().run()

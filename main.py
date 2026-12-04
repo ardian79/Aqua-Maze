@@ -23,7 +23,7 @@ KEY_DIRS = {
 }
 JOY_DPAD = {11: DIRS["up"], 12: DIRS["down"], 13: DIRS["left"], 14: DIRS["right"]}
 LEGEND_ITEMS = (
-    ("fish", "Ikan Karang (Pemain)", "Gunakan Panah atau WASD untuk bergerak di labirin."),
+    ("fish", "Ikan Nemo (Pemain)", "Gunakan Panah atau WASD untuk bergerak di labirin."),
     ("plankton", "Plankton (+10 Poin)", "Makanan alami ikan yang harus dihabiskan untuk naik level."),
     ("microplastic", "Mikroplastik (-15 Poin)", "Sampah plastik berbahaya yang bikin ikan melambat 3 detik."),
     ("bubble", "Gelembung Filter (Power-Up)", "Aktifkan Bubble Guard untuk menyapu plastik dan usir ubur-ubur."),

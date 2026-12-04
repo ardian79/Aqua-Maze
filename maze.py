@@ -1,4 +1,4 @@
-from settings import TILE_SIZE, HUD_HEIGHT
+from settings import TILE_SIZE, MAZE_OFFSET_X, MAZE_OFFSET_Y
 
 BASE_MAP = [
     "#############################",
@@ -67,10 +67,13 @@ class Maze:
         return self.grid[row][col] == "#"
 
     def grid_to_pixel(self, col, row):
-        return col * TILE_SIZE + TILE_SIZE // 2, row * TILE_SIZE + HUD_HEIGHT + TILE_SIZE // 2
+        return (
+            MAZE_OFFSET_X + col * TILE_SIZE + TILE_SIZE // 2,
+            MAZE_OFFSET_Y + row * TILE_SIZE + TILE_SIZE // 2,
+        )
 
     def pixel_to_grid(self, x, y):
-        return int(x // TILE_SIZE), int((y - HUD_HEIGHT) // TILE_SIZE)
+        return int((x - MAZE_OFFSET_X) // TILE_SIZE), int((y - MAZE_OFFSET_Y) // TILE_SIZE)
 
     def eat_tile(self, col, row):
         if 0 <= row < len(self.grid) and 0 <= col < len(self.grid[0]):

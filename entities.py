@@ -1,6 +1,6 @@
 import math
 import random
-from settings import GRID_COLS, GRID_ROWS, FPS
+from settings import GRID_COLS, GRID_ROWS, TILE_SIZE, FPS
 
 DIRS = {"right": (1, 0), "left": (-1, 0), "up": (0, -1), "down": (0, 1)}
 VEC_TO_NAME = {v: k for k, v in DIRS.items()}
@@ -25,7 +25,7 @@ def _step_to_target(ent, speed):
 class Player:
     def __init__(self, maze):
         self.maze = maze
-        self.base_speed = 3.0
+        self.base_speed = 3.0 * (TILE_SIZE / 30)
         self.lives = 3
         self.reset_position()
         self.reset_status()

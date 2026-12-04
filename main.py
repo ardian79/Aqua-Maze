@@ -53,40 +53,50 @@ def draw_wrapped_text(surface, text, font, color, rect, line_spacing=6):
 class Game:
     def __init__(self):
         pygame.init()
-        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.screen = pygame.display.set_mode(
+            (SCREEN_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN | pygame.SCALED, vsync=1
+        )
         pygame.display.set_caption(TITLE)
         self.clock = pygame.time.Clock()
 
-        self.font_title = pygame.font.SysFont("segoeui", 46, bold=True)
-        self.font_large = pygame.font.SysFont("segoeui", 30, bold=True)
-        self.font_med = pygame.font.SysFont("segoeui", 20, bold=True)
-        self.font_small = pygame.font.SysFont("segoeui", 17)
+        self.font_title = pygame.font.SysFont("segoeui", 66, bold=True)
+        self.font_large = pygame.font.SysFont("segoeui", 40, bold=True)
+        self.font_med = pygame.font.SysFont("segoeui", 28, bold=True)
+        self.font_small = pygame.font.SysFont("segoeui", 22)
         self.title_surf = self._build_title_surface()
 
         self.assets = AssetManager()
-        self.dim_overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
-        self.dim_overlay.fill((5, 10, 20, 190))
+        # Use surface-level alpha on opaque convert() surfaces for fast 1080p blitting
+        self.dim_overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT)).convert()
+        self.dim_overlay.fill((5, 10, 20))
+        self.dim_overlay.set_alpha(190)
+
+        self.spotlight_shade = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT)).convert()
+        self.spotlight_shade.fill((3, 8, 23))
+        self.spotlight_shade.set_alpha(242)
+
         self.dark_overlays = {}
         for lvl, z in ZONES.items():
             if not z["spotlight"] and z["darkness"] > 0:
-                surf = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT - HUD_HEIGHT), pygame.SRCALPHA)
-                surf.fill((4, 12, 30, z["darkness"]))
+                surf = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT - HUD_HEIGHT)).convert()
+                surf.fill((4, 12, 30))
+                surf.set_alpha(z["darkness"])
                 self.dark_overlays[lvl] = surf
 
         self.state = "MENU"
         self.menu_idx = {"MENU": 0, "PAUSED": 0}
         self.menu_rects = {
-            "MENU": [pygame.Rect((SCREEN_WIDTH - 280) // 2, 285 + i * 78, 280, 60) for i in range(len(MENU_OPTIONS))],
-            "PAUSED": [pygame.Rect((SCREEN_WIDTH - 260) // 2, 290 + i * 74, 260, 58) for i in range(len(PAUSE_OPTIONS))],
+            "MENU": [pygame.Rect((SCREEN_WIDTH - 380) // 2, 420 + i * 108, 380, 82) for i in range(len(MENU_OPTIONS))],
+            "PAUSED": [pygame.Rect((SCREEN_WIDTH - 360) // 2, 435 + i * 100, 360, 78) for i in range(len(PAUSE_OPTIONS))],
         }
-        self.pause_btn = pygame.Rect(SCREEN_WIDTH - 52, 12, 36, 36)
-        self.back_btn = pygame.Rect((SCREEN_WIDTH - 220) // 2, 576, 220, 56)
+        self.pause_btn = pygame.Rect(SCREEN_WIDTH - 68, 14, 48, 48)
+        self.back_btn = pygame.Rect((SCREEN_WIDTH - 300) // 2, 845, 300, 76)
         end_btns = (
-            ("Main Lagi", pygame.Rect(SCREEN_WIDTH // 2 - 224, 478, 210, 54)),
-            ("Menu", pygame.Rect(SCREEN_WIDTH // 2 + 14, 478, 210, 54)),
+            ("Main Lagi", pygame.Rect(SCREEN_WIDTH // 2 - 310, 702, 290, 74)),
+            ("Menu", pygame.Rect(SCREEN_WIDTH // 2 + 20, 702, 290, 74)),
         )
         self.overlay_btns = {
-            "LEVEL_CLEAR": (("Lanjut", pygame.Rect((SCREEN_WIDTH - 240) // 2, 478, 240, 54)),),
+            "LEVEL_CLEAR": (("Lanjut", pygame.Rect((SCREEN_WIDTH - 320) // 2, 702, 320, 74)),),
             "GAME_OVER": end_btns,
             "WIN": end_btns,
         }
@@ -173,7 +183,7 @@ class Game:
         self.maze_surface = self.assets.build_maze_surface(self.maze, level)
         self.player = Player(self.maze)
 
-        speed = ZONES[level]["enemy_speed"]
+        speed = ZONES[level]["enemy_speed"] * (TILE_SIZE / 30)
         self.enemies = []
         for i, spawn in enumerate(self.maze.enemy_spawns):
             ai_type, delay = AI_CONFIGS[i % len(AI_CONFIGS)]
@@ -345,48 +355,42 @@ class Game:
         pygame.draw.rect(self.screen, BLACK, (0, 0, SCREEN_WIDTH, HUD_HEIGHT))
         pygame.draw.line(self.screen, (40, 120, 160), (0, HUD_HEIGHT - 1), (SCREEN_WIDTH, HUD_HEIGHT - 1), 2)
 
-        self._blit_text(f"SKOR: {self.score}", self.font_med, YELLOW, topleft=(16, 8))
+        self._blit_text(f"SKOR: {self.score}", self.font_med, YELLOW, topleft=(28, 6))
         for i in range(self.player.lives):
-            self.screen.blit(self.assets.life_icon, (16 + i * 28, 33))
+            self.screen.blit(self.assets.life_icon, (28 + i * 36, 42))
 
         self._blit_text(ZONES[self.level]["name"], self.font_med, CYAN, centerx=SCREEN_WIDTH // 2, top=6)
         self._blit_text(
             f"Sisa Plankton: {self.maze.plankton_remaining}",
-            self.font_small, GREEN, centerx=SCREEN_WIDTH // 2, top=34,
+            self.font_small, GREEN, centerx=SCREEN_WIDTH // 2, top=44,
         )
 
         if self.player.shield_timer > 0:
             self._blit_text(
                 f"BUBBLE GUARD {self.player.shield_timer / FPS:.1f}s",
-                self.font_med, CYAN, right=self.pause_btn.left - 14, centery=HUD_HEIGHT // 2,
+                self.font_med, CYAN, right=self.pause_btn.left - 22, centery=HUD_HEIGHT // 2,
             )
         elif self.player.slow_timer > 0:
             self._blit_text(
                 f"PLASTIK! {self.player.slow_timer / FPS:.1f}s",
-                self.font_med, RED, right=self.pause_btn.left - 14, centery=HUD_HEIGHT // 2,
+                self.font_med, RED, right=self.pause_btn.left - 22, centery=HUD_HEIGHT // 2,
             )
 
         hover = self.state == "PLAYING" and self.pause_btn.collidepoint(pygame.mouse.get_pos())
         fill = (28, 64, 98) if hover else (18, 36, 58)
         border = YELLOW if hover else (55, 145, 190)
         icon_color = YELLOW if hover else WHITE
-        pygame.draw.rect(self.screen, fill, self.pause_btn, border_radius=10)
-        pygame.draw.rect(self.screen, border, self.pause_btn, 2, border_radius=10)
+        pygame.draw.rect(self.screen, fill, self.pause_btn, border_radius=12)
+        pygame.draw.rect(self.screen, border, self.pause_btn, 2, border_radius=12)
         cx, cy = self.pause_btn.center
-        pygame.draw.rect(self.screen, icon_color, (cx - 6, cy - 8, 4, 16), border_radius=2)
-        pygame.draw.rect(self.screen, icon_color, (cx + 2, cy - 8, 4, 16), border_radius=2)
+        pygame.draw.rect(self.screen, icon_color, (cx - 8, cy - 11, 5, 22), border_radius=2)
+        pygame.draw.rect(self.screen, icon_color, (cx + 3, cy - 11, 5, 22), border_radius=2)
 
     def draw_gameplay(self):
         zone = ZONES[self.level]
-        bg_img = self.assets.backgrounds.get(self.level)
-        if bg_img is not None:
-            self.screen.blit(bg_img, (0, HUD_HEIGHT))
-        else:
-            pygame.draw.rect(self.screen, zone["bg_color"], (0, HUD_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - HUD_HEIGHT))
-
         self.screen.blit(self.maze_surface, (0, 0))
 
-        bob = math.sin(self.tick * 0.1) * 2
+        bob = math.sin(self.tick * 0.1) * 3
         items = {
             ".": (self.assets.plankton, 0),
             "x": (self.assets.microplastic, bob * 0.5),
@@ -406,7 +410,20 @@ class Game:
 
         if zone["spotlight"]:
             sp = self.assets.spotlight
-            self.screen.blit(sp, (int(self.player.x - sp.get_width() // 2), int(self.player.y - sp.get_height() // 2)))
+            sw, sh = sp.get_size()
+            sx, sy = int(self.player.x - sw // 2), int(self.player.y - sh // 2)
+            self.screen.blit(sp, (sx, sy))
+            shade = self.spotlight_shade
+            if sy > HUD_HEIGHT:
+                self.screen.blit(shade, (0, HUD_HEIGHT), (0, HUD_HEIGHT, SCREEN_WIDTH, sy - HUD_HEIGHT))
+            if sy + sh < SCREEN_HEIGHT:
+                self.screen.blit(shade, (0, sy + sh), (0, sy + sh, SCREEN_WIDTH, SCREEN_HEIGHT - (sy + sh)))
+            top_y, bot_y = max(HUD_HEIGHT, sy), min(SCREEN_HEIGHT, sy + sh)
+            if bot_y > top_y:
+                if sx > 0:
+                    self.screen.blit(shade, (0, top_y), (0, top_y, sx, bot_y - top_y))
+                if sx + sw < SCREEN_WIDTH:
+                    self.screen.blit(shade, (sx + sw, top_y), (sx + sw, top_y, SCREEN_WIDTH - (sx + sw), bot_y - top_y))
         elif self.level in self.dark_overlays:
             self.screen.blit(self.dark_overlays[self.level], (0, HUD_HEIGHT))
 
@@ -415,21 +432,21 @@ class Game:
     def _draw_button(self, label, rect, active):
         fill = (18, 102, 162) if active else (12, 82, 134)
         border = (255, 210, 40) if active else (30, 195, 235)
-        pygame.draw.rect(self.screen, fill, rect, border_radius=18)
-        pygame.draw.rect(self.screen, border, rect, 4 if active else 3, border_radius=18)
-        self._blit_text(label, self.font_large, (255, 215, 50) if active else WHITE, shadow=2, center=rect.center)
+        pygame.draw.rect(self.screen, fill, rect, border_radius=22)
+        pygame.draw.rect(self.screen, border, rect, 5 if active else 3, border_radius=22)
+        self._blit_text(label, self.font_large, (255, 215, 50) if active else WHITE, shadow=3, center=rect.center)
 
     def _build_title_surface(self):
-        font = pygame.font.SysFont("segoeui", 58, bold=True)
+        font = pygame.font.SysFont("segoeui", 86, bold=True)
         parts = (("AQUA ", (70, 225, 255)), ("MAZE", (255, 215, 65)))
         renders = [font.render(txt, True, col) for txt, col in parts]
-        surf = pygame.Surface((sum(r.get_width() for r in renders) + 12, renders[0].get_height() + 12), pygame.SRCALPHA)
-        x = 6
+        surf = pygame.Surface((sum(r.get_width() for r in renders) + 18, renders[0].get_height() + 18), pygame.SRCALPHA)
+        x = 9
         for (txt, _), fg in zip(parts, renders):
             out = font.render(txt, True, (6, 30, 56))
-            for ox, oy in ((-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, -2), (-2, 2), (2, 2), (0, 5)):
-                surf.blit(out, (x + ox, 4 + oy))
-            surf.blit(fg, (x, 4))
+            for ox, oy in ((-4, 0), (4, 0), (0, -4), (0, 4), (-3, -3), (3, -3), (-3, 3), (3, 3), (0, 7)):
+                surf.blit(out, (x + ox, 6 + oy))
+            surf.blit(fg, (x, 6))
             x += fg.get_width()
         return surf
 
@@ -439,8 +456,8 @@ class Game:
         else:
             self.screen.fill((10, 32, 58))
 
-        self.screen.blit(self.title_surf, self.title_surf.get_rect(centerx=SCREEN_WIDTH // 2, top=115))
-        self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, (215, 240, 252), shadow=2, centerx=SCREEN_WIDTH // 2, top=202)
+        self.screen.blit(self.title_surf, self.title_surf.get_rect(centerx=SCREEN_WIDTH // 2, top=170))
+        self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, (215, 240, 252), shadow=2, centerx=SCREEN_WIDTH // 2, top=298)
 
         for i, (label, rect) in enumerate(zip(MENU_OPTIONS, self.menu_rects["MENU"])):
             self._draw_button(label, rect, i == self.menu_idx["MENU"])
@@ -450,48 +467,48 @@ class Game:
             self.screen.blit(self.assets.sea_background, (0, 0))
         else:
             self.screen.fill((10, 32, 58))
-        self._blit_text("CARA MAIN", self.font_title, WHITE, shadow=2, centerx=SCREEN_WIDTH // 2, top=42)
-        self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, WHITE, shadow=1, centerx=SCREEN_WIDTH // 2, top=104)
+        self._blit_text("CARA MAIN", self.font_title, WHITE, shadow=3, centerx=SCREEN_WIDTH // 2, top=64)
+        self._blit_text("Petualangan Edukasi Ekosistem Bawah Laut", self.font_med, WHITE, shadow=2, centerx=SCREEN_WIDTH // 2, top=154)
 
-        panel = pygame.Rect(115, 160, SCREEN_WIDTH - 230, 380)
-        pygame.draw.rect(self.screen, (10, 74, 132), panel, border_radius=18)
-        pygame.draw.rect(self.screen, (50, 205, 245), panel, 3, border_radius=18)
-        self._blit_text("PANDUAN BIOTA DAN RINTANGAN", self.font_med, YELLOW, centerx=panel.centerx, top=panel.top + 18)
+        panel = pygame.Rect(420, 230, 1080, 560)
+        pygame.draw.rect(self.screen, (10, 74, 132), panel, border_radius=24)
+        pygame.draw.rect(self.screen, (50, 205, 245), panel, 4, border_radius=24)
+        self._blit_text("PANDUAN BIOTA DAN RINTANGAN", self.font_med, YELLOW, centerx=panel.centerx, top=panel.top + 26)
 
         for i, (key, name, desc) in enumerate(LEGEND_ITEMS):
-            y = panel.top + 66 + i * 60
-            self.screen.blit(self.assets.legend_icons[key], (panel.left + 28, y + 4))
-            self._blit_text(name, self.font_med, WHITE, topleft=(panel.left + 78, y))
-            self._blit_text(desc, self.font_small, (205, 232, 250), topleft=(panel.left + 78, y + 25))
+            y = panel.top + 96 + i * 88
+            self.screen.blit(self.assets.legend_icons[key], (panel.left + 44, y + 8))
+            self._blit_text(name, self.font_med, WHITE, topleft=(panel.left + 114, y))
+            self._blit_text(desc, self.font_small, (205, 232, 250), topleft=(panel.left + 114, y + 36))
 
         self._draw_button("Kembali", self.back_btn, True)
 
     def draw_pause(self):
         self.screen.blit(self.dim_overlay, (0, 0))
-        box = pygame.Rect(215, 155, SCREEN_WIDTH - 430, 385)
-        pygame.draw.rect(self.screen, (10, 74, 132), box, border_radius=18)
-        pygame.draw.rect(self.screen, (50, 205, 245), box, 3, border_radius=18)
-        self._blit_text("PAUSE", self.font_title, WHITE, centerx=box.centerx, top=box.top + 22)
-        self._blit_text(f"Skor Saat Ini: {self.score}", self.font_med, (205, 232, 250), centerx=box.centerx, top=box.top + 86)
+        box = pygame.Rect((SCREEN_WIDTH - 600) // 2, 240, 600, 550)
+        pygame.draw.rect(self.screen, (10, 74, 132), box, border_radius=24)
+        pygame.draw.rect(self.screen, (50, 205, 245), box, 4, border_radius=24)
+        self._blit_text("PAUSE", self.font_title, WHITE, centerx=box.centerx, top=box.top + 32)
+        self._blit_text(f"Skor Saat Ini: {self.score}", self.font_med, (205, 232, 250), centerx=box.centerx, top=box.top + 124)
         for i, (label, rect) in enumerate(zip(PAUSE_OPTIONS, self.menu_rects["PAUSED"])):
             self._draw_button(label, rect, i == self.menu_idx["PAUSED"])
 
     def draw_overlay(self, heading, heading_color, subtext):
         self.screen.blit(self.dim_overlay, (0, 0))
 
-        box = pygame.Rect(145, 165, SCREEN_WIDTH - 290, 395)
-        pygame.draw.rect(self.screen, (15, 40, 70), box, border_radius=16)
-        pygame.draw.rect(self.screen, heading_color, box, 3, border_radius=16)
+        box = pygame.Rect((SCREEN_WIDTH - 860) // 2, 235, 860, 590)
+        pygame.draw.rect(self.screen, (15, 40, 70), box, border_radius=24)
+        pygame.draw.rect(self.screen, heading_color, box, 4, border_radius=24)
 
-        self._blit_text(heading, self.font_title, heading_color, centerx=box.centerx, top=box.top + 24)
-        self._blit_text(subtext, self.font_med, WHITE, centerx=box.centerx, top=box.top + 88)
+        self._blit_text(heading, self.font_title, heading_color, centerx=box.centerx, top=box.top + 36)
+        self._blit_text(subtext, self.font_med, WHITE, centerx=box.centerx, top=box.top + 128)
 
-        fact_box = pygame.Rect(box.left + 32, box.top + 135, box.width - 64, 155)
-        pygame.draw.rect(self.screen, (10, 26, 48), fact_box, border_radius=10)
-        pygame.draw.rect(self.screen, (60, 160, 210), fact_box, 1, border_radius=10)
-        self._blit_text("POJOK EDUKASI LAUT", self.font_med, GREEN, centerx=fact_box.centerx, top=fact_box.top + 12)
-        text_area = pygame.Rect(fact_box.left + 18, fact_box.top + 48, fact_box.width - 36, fact_box.height - 56)
-        draw_wrapped_text(self.screen, self.current_fact, self.font_small, WHITE, text_area)
+        fact_box = pygame.Rect(box.left + 48, box.top + 195, box.width - 96, 230)
+        pygame.draw.rect(self.screen, (10, 26, 48), fact_box, border_radius=14)
+        pygame.draw.rect(self.screen, (60, 160, 210), fact_box, 2, border_radius=14)
+        self._blit_text("POJOK EDUKASI LAUT", self.font_med, GREEN, centerx=fact_box.centerx, top=fact_box.top + 18)
+        text_area = pygame.Rect(fact_box.left + 28, fact_box.top + 68, fact_box.width - 56, fact_box.height - 80)
+        draw_wrapped_text(self.screen, self.current_fact, self.font_small, WHITE, text_area, line_spacing=8)
 
         mouse = pygame.mouse.get_pos()
         for label, rect in self.overlay_btns[self.state]:

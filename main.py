@@ -96,8 +96,8 @@ class Game:
         self.tick = 0
         self.maze = self.maze_surface = self.player = None
         self.enemies = []
-        self.has_bgm = self._load_bgm()
-        self._bgm_state = "STOP"
+        self.bgm_tracks = self._load_bgm()
+        self._bgm_state = "stop"
         self.joysticks = {}
         for i in range(pygame.joystick.get_count()):
             joy = pygame.joystick.Joystick(i)
@@ -112,34 +112,48 @@ class Game:
         self.screen.blit(surf, rect)
 
     def _load_bgm(self):
-        base = os.path.dirname(os.path.abspath(__file__))
-        for root, _, files in os.walk(base):
-            for fname in files:
-                stem, ext = os.path.splitext(fname.lower())
-                if stem == "backsound-gameplay" and ext in (".mp3", ".mpeg", ".ogg", ".wav"):
-                    path = os.path.join(root, fname)
-                    try:
-                        if not pygame.mixer.get_init():
-                            pygame.mixer.init()
-                        pygame.mixer.music.load(path, "mp3" if ext == ".mpeg" else "")
-                        pygame.mixer.music.set_volume(0.6)
-                        return True
-                    except pygame.error as err:
-                        print(f"[BGM] Gagal memuat {path}: {err}")
-                        return False
-        print("[BGM] File 'backsound-gameplay' (.mp3/.mpeg/.ogg/.wav) tidak ditemukan.")
-        return False
+        music_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "music")
+        tracks = {}
+        for key, fname in (("gameplay", "backsound-gameplay.mp3"), ("win", "backsound-menang.mp3")):
+            path = os.path.join(music_dir, fname)
+            if os.path.exists(path):
+                tracks[key] = path
+            else:
+                print(f"[BGM] File tidak ditemukan: {path}")
+        if tracks:
+            try:
+                if not pygame.mixer.get_init():
+                    pygame.mixer.init()
+                pygame.mixer.music.set_volume(0.6)
+            except pygame.error as err:
+                print(f"[BGM] Gagal inisialisasi audio: {err}")
+                return {}
+        return tracks
 
     def _sync_bgm(self):
-        if not self.has_bgm:
+        if not self.bgm_tracks:
             return
-        target = "PLAY" if self.state == "PLAYING" else "PAUSE" if self.state == "PAUSED" else "STOP"
+        if self.state == "PLAYING":
+            target = "gameplay"
+        elif self.state == "PAUSED":
+            target = "pause"
+        elif self.state in ("LEVEL_CLEAR", "WIN"):
+            target = "win"
+        else:
+            target = "stop"
+
         if target == self._bgm_state:
             return
-        if target == "PLAY":
-            pygame.mixer.music.unpause() if self._bgm_state == "PAUSE" else pygame.mixer.music.play(-1)
-        elif target == "PAUSE":
+        if target == "pause":
             pygame.mixer.music.pause()
+        elif target == "gameplay" and self._bgm_state == "pause":
+            pygame.mixer.music.unpause()
+        elif target in self.bgm_tracks:
+            try:
+                pygame.mixer.music.load(self.bgm_tracks[target])
+                pygame.mixer.music.play(-1 if target == "gameplay" else 0)
+            except pygame.error as err:
+                print(f"[BGM] Gagal memutar {self.bgm_tracks[target]}: {err}")
         else:
             pygame.mixer.music.stop()
         self._bgm_state = target
